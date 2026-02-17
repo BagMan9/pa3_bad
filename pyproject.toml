@@ -1,0 +1,29 @@
+[project]
+name = "Compilers"
+version = "0.5.0"
+description = "Internal API Helpers"
+requires-python = ">=3.13"
+
+
+
+
+[build-system]
+requires = ["setuptools>=43.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+diagnosticMode = "workspace"
+reportUnncessaryCast = "warning"
+reportUnncessaryIsInstance = "warning"
+reportUnncessaryComparison = "warning"
+reportPossiblyUnboundVariable = "error"
+reportUnboundVariable = "error"
+reportUndefinedVariable = "error"
+reportCallInDefaultInitializer = "warning"
+reportImplicitStringConcatenation = "warning"
+reportExplicitAny = false 
+reportAny = false 
+reportUnusedCoroutine = "warning"
+reportUnusedCallResult = "warning"
+reportUnusedVariable = false
