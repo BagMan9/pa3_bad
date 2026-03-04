@@ -211,6 +211,9 @@ class AST:
                 else:
                     op_stack.append(peek)
                 _ = stream.next()
+        # FIXME: Oh my gosh this is so bad! This will need major rework
+        if isinstance(node, RPARENNODE):
+            _ = self.parencounter.pop()
         assert len(output_stack) == 1
         if toAssign is not None:
             assert toReturn is not None

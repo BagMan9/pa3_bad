@@ -78,17 +78,12 @@ def nodegen(node: ParseNode) -> list[str]:
         right = node.children[1]
         node_instructions.extend(nodegen(left))
         if node.operation.symbol == "^":
-            if not isinstance(right, LitNode):
-                raise GenerationException(
-                    [
-                        CompilerErrInfo(
-                            "Invalid: ^ does not support runtime values",
-                            right.token.loc,
-                        )
-                    ]
-                )
-            val = int(right.token.string) - 1
-            node_instructions.extend(list("d" * val + "*" * val))
+            if isinstance(right, LitNode):
+                val = int(right.token.string) - 1
+                node_instructions.extend(list("d" * val + "*" * val))
+            else:
+                node_instructions.extend(nodegen(right))
+                node_instructions.append(node.operation.symbol)
         else:
             node_instructions.extend(nodegen(right))
             node_instructions.append(node.operation.symbol)
