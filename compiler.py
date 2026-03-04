@@ -1,9 +1,12 @@
 import sys
+from pathlib import Path
 
 from lang_types import LANGUAGE, TokenStream
 from parser import AST
-from pretty import pretty_str
+from pretty import pretty_print
+from semantic import semanticanalysis
 from tokenizer import CharStream, RichFile, Tokenizer
+from uops import codegen, codewrite
 
 if __name__ == "__main__":
     filep = sys.argv[1]
@@ -15,8 +18,8 @@ if __name__ == "__main__":
     stream = TokenStream(tokens)
     ast = AST(LANGUAGE["keywords"])
     res = ast.parse(tokens)
-    # for t in res:
-    #     pretty_print(t)
-    with open(sys.argv[2], "w") as of:
-        for t in res:
-            _ = of.write(pretty_str(t) + "\n")
+    for n in res:
+        pretty_print(n)
+    semanticanalysis(res)
+    code = codegen(res)
+    codewrite(code, Path("./test.out"))

@@ -179,11 +179,11 @@ class TokenStream:
 class ParseNode(ABC):
     def __init__(self, token: RealToken) -> None:
         self.token: RealToken = token
-        self._children: list[ParseNode] = []
+        self.children: list[ParseNode] = []
 
     @property
     def terminal(self) -> bool:
-        return len(self._children) == 0
+        return len(self.children) == 0
 
     @property
     @abstractmethod
@@ -201,13 +201,13 @@ class ParseNode(ABC):
     def consume(self, node: ParseNode) -> bool:
         if self.filter(node):
             if not self.complete:
-                self._children.append(node)
+                self.children.append(node)
                 return True
             return False  # Should probably never be called
         return False  # See  above
 
     def __recstr(self) -> NodeString:
-        return NodeString(self.token.string, [x.__recstr() for x in self._children])
+        return NodeString(self.token.string, [x.__recstr() for x in self.children])
 
     def __str__(self) -> str:
         return self.__recstr().__str__()
@@ -224,12 +224,12 @@ class TypeNode(ParseNode):
 
     @property
     def complete(self) -> bool:
-        return (self.isdecl and len(self._children) == 1) or (
-            not self.isdecl and len(self._children) == 0
+        return (self.isdecl and len(self.children) == 1) or (
+            not self.isdecl and len(self.children) == 0
         )
 
     def filter(self, node: ParseNode) -> bool:
-        if isinstance(node, RefNode) and len(self._children) == 0:
+        if isinstance(node, RefNode) and len(self.children) == 0:
             self.isdecl = True
             return True
         return False
@@ -294,7 +294,7 @@ class BinaryOpNode(OpNode):
 
     @property
     def complete(self) -> bool:
-        return len(self._children) == 2
+        return len(self.children) == 2
 
     def canadd(self, candidate: ParseNode) -> bool:
         return False  # Should probably not be used here
@@ -317,7 +317,7 @@ class PrintNode(ParseNode):
 
     @property
     def complete(self) -> bool:
-        return len(self._children) == 1
+        return len(self.children) == 1
 
     def canadd(self, candidate: ParseNode) -> bool:
         return isinstance(candidate, RefNode)
@@ -334,22 +334,22 @@ class AssignNode(ParseNode):
 
     @property
     def complete(self) -> bool:
-        return len(self._children) == 2
+        return len(self.children) == 2
 
     def canadd(self, candidate: ParseNode) -> bool:
-        if len(self._children) == 0:
+        if len(self.children) == 0:
             if isinstance(candidate, RefNode | VarToken):
                 return True
-        if len(self._children) == 1:
+        if len(self.children) == 1:
             if isinstance(candidate, OpNode) or isinstance(candidate, ValNode):
                 return True
         return False
 
     def filter(self, node: ParseNode) -> bool:
-        if len(self._children) == 0:
+        if len(self.children) == 0:
             if isinstance(node, RefNode):
                 return True
-        if len(self._children) == 1:
+        if len(self.children) == 1:
             if isinstance(node, OpNode) or isinstance(node, ValNode):
                 return True
         raise NotImplementedError

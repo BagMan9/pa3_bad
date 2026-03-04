@@ -44,20 +44,6 @@ TONODE: dict[type[RealToken], type[ParseNode]] = {
 }
 
 
-# def match(l: list[RealToken]) -> bool | Callable[[list[RealToken], list[RealToken]]]:
-#     ret = False
-#     if len(l) > len(MATCHERS):
-#         return ret
-#     for i, t in enumerate(l):
-#         for m in MATCHERS:
-#             if isinstance(t, m[i]):
-#                 ret = True
-#         if not ret:
-#             break
-#     if ret
-#     return ret
-
-
 class AST:
     def __init__(self, lut) -> None:  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
         self.lut = lut
@@ -125,7 +111,9 @@ class AST:
         def handleParen(node: LPARENNODE, stream: TokenStream):
             self.parencounter.append(node)
             cache = self._toNode(stream.next())
-            if not isinstance(cache, ValNode):
+            if isinstance(cache, LPARENNODE):
+                cache = handleParen(cache, stream)
+            elif not isinstance(cache, ValNode):
                 e = CompilerErrInfo(
                     f"{cache.token.string} cannot follow (", cache.token.loc
                 )

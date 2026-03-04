@@ -1,11 +1,11 @@
 from lang_types import (
-    ParseNode,
     AssignNode,
-    PrintNode,
-    TypeNode,
     BinaryOpNode,
     LitNode,
+    ParseNode,
+    PrintNode,
     RefNode,
+    TypeNode,
 )
 
 
@@ -13,13 +13,13 @@ def _label(node: ParseNode) -> str:
     """Return a one-line label for a node."""
     # Statement nodes
     if isinstance(node, AssignNode):
-        varname = node._children[0].token.string if node._children else "?"
+        varname = node.children[0].token.string if node.children else "?"
         return f"Assign(varname={varname!r})"
     if isinstance(node, PrintNode):
-        varname = node._children[0].token.string if node._children else "?"
+        varname = node.children[0].token.string if node.children else "?"
         return f"Print(varname={varname!r})"
     if isinstance(node, TypeNode):
-        varname = node._children[0].token.string if node._children else "?"
+        varname = node.children[0].token.string if node.children else "?"
         return f"IntDcl(varname={varname!r})"
 
     # Expression nodes
@@ -38,9 +38,9 @@ def _children(node: ParseNode) -> list[ParseNode]:
     """Return child nodes in display order."""
     if isinstance(node, AssignNode):
         # Skip the varname child (index 0), show the expression (index 1)
-        return node._children[1:] if len(node._children) > 1 else []
+        return node.children[1:] if len(node.children) > 1 else []
     if isinstance(node, BinaryOpNode):
-        return list(node._children)
+        return list(node.children)
 
     # Leaves / no children
     return []
@@ -65,7 +65,7 @@ def _pretty_lines(node: ParseNode, prefix: str = "", is_last: bool = True) -> li
     child_prefix = prefix + ("   " if is_last else "│  ")
 
     for i, child in enumerate(kids):
-        child_is_last = (i == len(kids) - 1)
+        child_is_last = i == len(kids) - 1
         lines.extend(_pretty_lines(child, child_prefix, child_is_last))
 
     return lines
