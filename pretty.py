@@ -24,7 +24,7 @@ def _label(node: ParseNode) -> str:
 
     # Expression nodes
     if isinstance(node, BinaryOpNode):
-        return f"BinOp(op={node.operation.symbol})"
+        return f"BinOp(op={node.operation.word})"
     if isinstance(node, LitNode):
         return f"IntLit(value={node.token.string})"
     if isinstance(node, RefNode):

@@ -33,6 +33,7 @@ class OpDesc:
     symbol: str
     rank: int
     clss: OPTYPE
+    word: str
 
 
 # I hate this
@@ -43,11 +44,7 @@ def intLit(x: str, p: str | None) -> MS:
         # raise ValueError("Invalid variable character: i")  # Just for you professor
         return MS.FAIL
     if x.isdigit():
-        if p == "0":
-            return MS.FAIL
         if p is not None and p.isdigit():
-            if int(p) == 0:
-                return MS.FAIL
             return MS.PASS
         else:
             return MS.PASSSTOP
@@ -57,12 +54,24 @@ def intLit(x: str, p: str | None) -> MS:
 
 LANGUAGE = {
     "keywords": {
-        "+": {"type": OpDesc("LEFT", "+", 1, OPTYPE.BINARY), "opt": {"name": "PLUS"}},
-        "-": {"type": OpDesc("LEFT", "-", 0, OPTYPE.BINARY), "opt": {"name": "MINUS"}},
-        "/": {"type": OpDesc("LEFT", "/", 2, OPTYPE.BINARY), "opt": {"name": "DIVIDE"}},
-        "*": {"type": OpDesc("LEFT", "*", 3, OPTYPE.BINARY), "opt": {"name": "TIMES"}},
+        "+": {
+            "type": OpDesc("LEFT", "+", 1, OPTYPE.BINARY, "PLUS"),
+            "opt": {"name": "PLUS"},
+        },
+        "-": {
+            "type": OpDesc("LEFT", "-", 0, OPTYPE.BINARY, "MINUS"),
+            "opt": {"name": "MINUS"},
+        },
+        "/": {
+            "type": OpDesc("LEFT", "/", 2, OPTYPE.BINARY, "DIVIDE"),
+            "opt": {"name": "DIVIDE"},
+        },
+        "*": {
+            "type": OpDesc("LEFT", "*", 3, OPTYPE.BINARY, "TIMES"),
+            "opt": {"name": "TIMES"},
+        },
         "^": {
-            "type": OpDesc("RIGHT", "^", 4, OPTYPE.BINARY),
+            "type": OpDesc("RIGHT", "^", 4, OPTYPE.BINARY, "EXPONENT"),
             "opt": {"name": "EXPONENT"},
         },
         "p": {"type": METATYPES.PRINT, "opt": {"name": "PRINT"}},
