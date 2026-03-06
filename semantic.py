@@ -9,6 +9,13 @@ from lang_types import (
     TypeNode,
 )
 
+# Next Steps!
+# Develop IR -
+#     This should be relatively easy:
+#   - Every line is a statement in the form of "!<varsymbol> = <declared keyword> (some number of paremeters seperated by comma, can be type literals or variables)"
+#   - AST will be very easy to form, each line gets entered as its own node, when another node references that variable, make that previous node a child of that new node
+#
+
 
 class SemanticError(CompilerException):
     pass

@@ -1,52 +1,39 @@
-from lang_types import (
-    AssignNode,
-    BinaryOpNode,
-    LitNode,
-    ParseNode,
-    PrintNode,
-    RefNode,
-    TypeNode,
-)
+from parser import AssignNode, TreeNode, ValueNode
 
 
-def _label(node: ParseNode) -> str:
+def _label(node: AssignNode | TreeNode | ValueNode) -> str:
     """Return a one-line label for a node."""
     # Statement nodes
     if isinstance(node, AssignNode):
-        varname = node.children[0].token.string if node.children else "?"
+        varname = node.name
         return f"Assign(varname={varname!r})"
-    if isinstance(node, PrintNode):
-        varname = node.children[0].token.string if node.children else "?"
-        return f"Print(varname={varname!r})"
-    if isinstance(node, TypeNode):
-        varname = node.children[0].token.string if node.children else "?"
-        return f"IntDcl(varname={varname!r})"
-
-    # Expression nodes
-    if isinstance(node, BinaryOpNode):
-        return f"BinOp(op={node.operation.word})"
-    if isinstance(node, LitNode):
-        return f"IntLit(value={node.token.string})"
-    if isinstance(node, RefNode):
-        return f"VarRef(varname={node.token.string!r})"
-
-    # Fallback for future extensions
-    return type(node).__name__
+    if isinstance(node, ValueNode):
+        varname = node.value
+        return f"ValueNode(varname={varname!r})"
+    if isinstance(node, TreeNode):
+        varname = node.operation.symbol
+        return f"Operation({varname!r})"
 
 
-def _children(node: ParseNode) -> list[ParseNode]:
+def _children(
+    node: AssignNode | TreeNode | ValueNode,
+) -> list[AssignNode | TreeNode | ValueNode]:
     """Return child nodes in display order."""
     if isinstance(node, AssignNode):
         # Skip the varname child (index 0), show the expression (index 1)
-        return node.children[1:] if len(node.children) > 1 else []
-    if isinstance(node, BinaryOpNode):
-        return list(node.children)
+        return [node.expr]
+    if isinstance(node, ValueNode):
+        return []
+    if isinstance(node, TreeNode):
+        return node.children  # pyright: ignore[reportReturnType]
 
     # Leaves / no children
     return []
 
 
-def _pretty_lines(node: ParseNode, prefix: str = "", is_last: bool = True) -> list[str]:
+def _pretty_lines(
+    node: AssignNode | TreeNode | ValueNode, prefix: str = "", is_last: bool = True
+) -> list[str]:
     """Build lines for a console tree using unicode box-drawing characters."""
     lines: list[str] = []
 
@@ -71,13 +58,13 @@ def _pretty_lines(node: ParseNode, prefix: str = "", is_last: bool = True) -> li
     return lines
 
 
-def pretty_str(node: ParseNode) -> str:
+def pretty_str(node: AssignNode | TreeNode | ValueNode) -> str:
     """Return a human-friendly, tree-shaped view of the AST."""
     if node is None:
         return "<None>"
     return "\n".join(_pretty_lines(node))
 
 
-def pretty_print(node: ParseNode) -> None:
+def pretty_print(node: AssignNode | TreeNode | ValueNode) -> None:
     """Print a human-friendly, tree-shaped view of the AST."""
     print(pretty_str(node))

@@ -3,499 +3,566 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Callable, Literal
+from typing import Iterable
 
-from helpers.files import LexLoc
-from helpers.printing_trees import NodeString
+from intermediate import (
+    Base_GIR_Types,
+    Instruction,
+    cmp_eqb,
+    cmp_eqi,
+    cmp_gei,
+    cmp_gti,
+    cmp_lei,
+    cmp_lti,
+    cmp_neqb,
+    cmp_neqi,
+    cmp_not,
+    getfloat,
+    getint,
+    intadd,
+    intdiv,
+    intexp,
+    intmul,
+    intprint,
+    intsub,
+)
 
 
-class METATYPES(Enum):
-    LPAREN = auto()
-    RPAREN = auto()
-    ASSIGN = auto()
-    PRINT = auto()
-
-
-class OPTYPE(Enum):
+class ComponentType(Enum):
+    ID = auto()
+    XNARY = auto()
     UNARY = auto()
     BINARY = auto()
-    XARY = auto()
 
 
-class DTYPE(Enum):
-    SIMPLE = auto()
-    COMPOUND = auto()
+class ValueType(Enum):
+    LITERAL = auto()
+    REFERENCE = auto()
 
 
-@dataclass
-class OpDesc:
-    associative: Literal["LEFT", "RIGHT"]
-    symbol: str
-    rank: int
-    clss: OPTYPE
-    word: str
+class BaseType(ABC):
+    req_attr = ("literal", "symbol", "ir_type")
+    literal = ""
+    symbol = ""
+    ir_type = Base_GIR_Types.VOID
+
+    all: dict[str, type[BaseType]] = {}
+    token_meta = set(["literal"])
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        # for method in cls.required_methods:
+        #     if method not in cls.__dict__:
+        #         raise TypeError(
+        #             f"{cls.__name__} must implement @staticmethod {method}()"
+        #         )
+        for attr in cls.req_attr:
+            if attr not in cls.__dict__:
+                raise TypeError(f"{cls.__name__} must define {attr}")
+
+        if BaseType.all.get(cls.symbol) is not None:
+            raise TypeError(f"{cls.__name__} does not have unique decl")
+
+        BaseType.all[cls.symbol] = cls
 
 
-# I hate this
-def intLit(x: str, p: str | None) -> MS:
-    if x == "00":
-        return MS.FAIL
-    if x == "0" and p == "0":
-        # raise ValueError("Invalid variable character: i")  # Just for you professor
-        return MS.FAIL
-    if x.isdigit():
-        if p is not None and p.isdigit():
-            return MS.PASS
-        else:
-            return MS.PASSSTOP
-    else:
-        return MS.FAIL
+@dataclass(frozen=True)
+class TypeDef:
+    input: None | tuple[type[BaseType], ...]
+    output: type[BaseType]
 
-
-LANGUAGE = {
-    "keywords": {
-        "+": {
-            "type": OpDesc("LEFT", "+", 1, OPTYPE.BINARY, "PLUS"),
-            "opt": {"name": "PLUS"},
-        },
-        "-": {
-            "type": OpDesc("LEFT", "-", 0, OPTYPE.BINARY, "MINUS"),
-            "opt": {"name": "MINUS"},
-        },
-        "/": {
-            "type": OpDesc("LEFT", "/", 2, OPTYPE.BINARY, "DIVIDE"),
-            "opt": {"name": "DIVIDE"},
-        },
-        "*": {
-            "type": OpDesc("LEFT", "*", 3, OPTYPE.BINARY, "TIMES"),
-            "opt": {"name": "TIMES"},
-        },
-        "^": {
-            "type": OpDesc("RIGHT", "^", 4, OPTYPE.BINARY, "EXPONENT"),
-            "opt": {"name": "EXPONENT"},
-        },
-        "p": {"type": METATYPES.PRINT, "opt": {"name": "PRINT"}},
-        "(": {"type": METATYPES.LPAREN, "opt": {"name": "LPAREN"}},
-        ")": {"type": METATYPES.RPAREN, "opt": {"name": "RPAREN"}},
-        "=": {"type": METATYPES.ASSIGN, "opt": {"name": "ASSIGN"}},
-    },
-}
-L_TYPES = {"integer": {"decl": "i", "match": intLit}}
-
-
-def print_template(
-    type: str, lexeme: str, name: str | None = None, intval: str | None = None
-):
-    return f"[Token type: TokenType.{type}; lexeme: {lexeme}{'' if intval is None else f'; intval: {intval}'}{'' if name is None else f'intval: {name}'}]"
-
-
-class RealToken(ABC):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        self.string = string
-        self.loc = loc
-
-
-class BinaryOp(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        lut = {"+": "PLUS", "-": "MINUS", "/": "DIVIDE", "*": "TIMES", "^": "EXPONENT"}
-        return print_template(lut[self.string], self.string)
-
-
-class AssignToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("ASSIGN", self.string)
-
-
-class Lparen(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("LPAREN", self.string)
-
-
-class Rparen(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("RPAREN", self.string)
-
-
-class PrintToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("PRINT", self.string)
-
-
-class LitToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("INTLIT", self.string, intval=self.string)
-
-
-class TypeToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("TYPE", self.string)
-
-
-class VarToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("VARREF", self.string)
-
-
-class EOFToken(RealToken):
-    def __init__(self, string: str, loc: LexLoc) -> None:
-        super().__init__(string, loc)
-
-    def __str__(self) -> str:
-        return print_template("EOF", "")
-
-
-class TokenStream:
-    def __init__(self, lst: list[RealToken]) -> None:
-        if not isinstance(lst[-1], EOFToken):
-            raise Exception("No EOF token at end of stream!")
-        self._lst: list[RealToken] = lst
-
-    def next(self) -> RealToken:
-        return self._lst.pop(0)
-
-    def peek(self) -> RealToken:
-        return self._lst[0]
-
-    @property
-    def empty(self) -> bool:
-        return len(self._lst) == 0 or isinstance(self._lst[0], EOFToken)
-
-
-class ParseNode(ABC):
-    def __init__(self, token: RealToken) -> None:
-        self.token: RealToken = token
-        self.children: list[ParseNode] = []
-
-    @property
-    def terminal(self) -> bool:
-        return len(self.children) == 0
-
-    @property
-    @abstractmethod
-    def complete(self) -> bool:
-        pass
-
-    @abstractmethod
-    def canadd(self, candidate: ParseNode) -> bool:
-        pass
-
-    @abstractmethod
-    def filter(self, node: ParseNode) -> bool:
-        pass
-
-    def consume(self, node: ParseNode) -> bool:
-        if self.filter(node):
-            if not self.complete:
-                self.children.append(node)
-                return True
-            return False  # Should probably never be called
-        return False  # See  above
-
-    def __recstr(self) -> NodeString:
-        return NodeString(self.token.string, [x.__recstr() for x in self.children])
-
-    def __str__(self) -> str:
-        return self.__recstr().__str__()
-
-
-# TODO: Will need something like "check" as parsing will not necessarily have knowledge of parameter counts
-class TypeNode(ParseNode):
-    def __init__(self, token: RealToken) -> None:
-        self.isdecl = False
-        super().__init__(token)
-
-    def canadd(self, candidate: ParseNode) -> bool:
-        return isinstance(candidate, RefNode | VarToken)
-
-    @property
-    def complete(self) -> bool:
-        return (self.isdecl and len(self.children) == 1) or (
-            not self.isdecl and len(self.children) == 0
+    def __hash__(self) -> int:
+        iputstr = (
+            "".join([x.__name__ for x in self.input])
+            if self.input is not None
+            else "NONE"
         )
+        oputstr = self.output.__name__
+        return hash(iputstr + oputstr)
 
-    def filter(self, node: ParseNode) -> bool:
-        if isinstance(node, RefNode) and len(self.children) == 0:
-            self.isdecl = True
+    def __repr__(self) -> str:
+        if self.thunk:
+            return f"({', '.join([x.__name__ for x in self.input])}) -> {self.output.__name__}"  # pyright: ignore[reportOptionalIterable]
+        return self.output.__name__
+
+    @property
+    def thunk(self) -> bool:
+        return self.input is not None
+
+    @classmethod
+    def simple(cls, tp: type[BaseType]):
+        return cls(None, tp)
+
+
+class TypeList:
+    def __init__(self, typeset: Iterable[TypeDef], binarymode: bool = False) -> None:
+        self._binarymode = binarymode
+        self._inputdata: dict[tuple[type[BaseType], ...] | None, set[TypeDef]] = {}
+        self._outputdata: dict[type[BaseType], set[TypeDef]] = {}
+        self._alldefs = set(typeset)
+        for t in typeset:
+            if self._outputdata.get(t.output) is None:
+                self._outputdata[t.output] = set([t])
+            else:
+                self._outputdata[t.output].add(t)
+            if self._inputdata.get(t.input) is None:
+                self._inputdata[t.input] = set([t])
+            else:
+                self._inputdata[t.input].add(t)
+
+    def add(self, tdef: TypeDef):
+        self._alldefs.add(tdef)
+        for t in self._alldefs:
+            if self._outputdata.get(t.output) is None:
+                self._outputdata[t.output] = set([t])
+            else:
+                self._outputdata[t.output].add(t)
+            if self._inputdata.get(t.input) is None:
+                self._inputdata[t.input] = set([t])
+            else:
+                self._inputdata[t.input].add(t)
+
+    def has(self, tdef: TypeDef) -> bool:
+        if tdef in self._alldefs:
             return True
         return False
 
+    def byInput(self, query: None | tuple[type[BaseType], ...]) -> None | set[TypeDef]:
+        res = self._inputdata.get(query)
+        if res is None and self._binarymode:
+            assert isinstance(query, tuple) and len(query) == 2
+            redo = (query[1], query[0])
+            return self._inputdata.get(redo)
+        return res
 
-# This entirely exists because I'm incredibly lazy and python has bad type checking
-class ParenNode(ParseNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    def canadd(self, candidate: ParseNode) -> bool:
-        return super().canadd(candidate)
-
-    def filter(self, node: ParseNode) -> bool:
-        return super().filter(node)
-
-    @property
-    def complete(self) -> bool:
-        return True
+    def byOutput(self, query: type[BaseType]) -> None | set[TypeDef]:
+        return self._outputdata.get(query)
 
 
-class LPARENNODE(ParenNode):
-    def __init__(self, token: RealToken) -> None:
-        self.paren = "LEFT"
-        super().__init__(token)
+class Meta(ABC):
+    req_methods = []
+    req_attrs = tuple(["symbol"])
+    symbol = ""
+    all: dict[str, type[Meta]] = {}
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        for method in cls.req_methods:
+            if method not in cls.__dict__:
+                raise TypeError(
+                    f"{cls.__name__} must implement @staticmethod {method}()"
+                )
+        for attr in cls.req_attrs:
+            if attr not in cls.__dict__:
+                raise TypeError(f"{cls.__name__} must define {attr}")
+        Meta.all[cls.symbol] = cls
 
 
-class RPARENNODE(ParenNode):
-    def __init__(self, token: RealToken) -> None:
-        self.paren = "RIGHT"
-        super().__init__(token)
+class NoneT(BaseType):
+    literal = r"[^\s\w\W\S{}\[\]\d\D]"
+    symbol = "n"
+    ir_type = Base_GIR_Types.VOID
 
 
-class EOFNode(ParseNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    def canadd(self, candidate: ParseNode) -> bool:
-        return super().canadd(candidate)
-
-    def filter(self, node: ParseNode) -> bool:
-        return super().filter(node)
-
-    @property
-    def complete(self) -> bool:
-        return super().complete
+class Integer(BaseType):
+    literal = r"\d+"
+    symbol = "i"
+    ir_type = Base_GIR_Types.SINT32
 
 
-class OpNode(ParseNode):
-    def __init__(self, token: RealToken, operation: OpDesc) -> None:
-        self.operation: OpDesc = operation
-        super().__init__(token)
+class Boolean(BaseType):
+    literal = "true|false"
+    symbol = "b"
+    ir_type = Base_GIR_Types.BOOL
 
 
-class BinaryOpNode(OpNode):
-    def __init__(
-        self,
-        token: RealToken,
-        operation: OpDesc,
-    ) -> None:
-        super().__init__(token, operation)
-
-    @property
-    def complete(self) -> bool:
-        return len(self.children) == 2
-
-    def canadd(self, candidate: ParseNode) -> bool:
-        return False  # Should probably not be used here
-
-    # TODO: Make ParseError
-    def filter(self, node: ParseNode) -> bool:
-        if isinstance(node, ValNode):
-            return True
-        if isinstance(node, OpNode):
-            if not node.complete:
-                raise NotImplementedError
-            return True
-        raise NotImplementedError
+class Float(BaseType):
+    literal = r"\d+\.\d+"
+    symbol = "f"
+    ir_type = Base_GIR_Types.F32
 
 
-# NOTE: Will need generic "func" node, one-offing print for now
-class PrintNode(ParseNode):
-    def __init__(self, token: RealToken):
-        super().__init__(token)
+class Op(ABC):
+    req_attr: tuple = (
+        "symbol",
+        "comp_type",
+        "num_inputs",
+        "type",
+    )
+    symbol = "NO"
+    comp_type = ComponentType.ID
+    num_inputs = 0
+    type = TypeDef(None, NoneT)
+    req_methods = tuple(["gen_ir"])
+    associative = "NA"
 
-    @property
-    def complete(self) -> bool:
-        return len(self.children) == 1
+    allComps: dict[str, list[type[Op]]] = {}
+    all: dict[str, type[Op]] = {}
+    symbolTypes: dict[str, TypeList] = {}
 
-    def canadd(self, candidate: ParseNode) -> bool:
-        return isinstance(candidate, RefNode)
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        for method in cls.req_methods:
+            if method not in cls.__dict__:
+                raise TypeError(
+                    f"{cls.__name__} must implement @staticmethod {method}()"
+                )
+        for attr in cls.req_attr:
+            if attr not in cls.__dict__:
+                raise TypeError(f"{cls.__name__} must define {attr}")
 
-    def filter(self, node: ParseNode) -> bool:
-        if isinstance(node, RefNode):
-            return True
-        raise NotImplementedError
+        if Op.allComps.get(cls.symbol) is None:
+            Op.allComps[cls.symbol] = [cls]
+        else:
+            Op.allComps[cls.symbol].append(cls)
+        Op.all[cls.__name__] = cls
+        if Op.symbolTypes.get(cls.symbol) is None:
+            Op.symbolTypes[cls.symbol] = TypeList([cls.type], True)
+        else:
+            Op.symbolTypes[cls.symbol].add(cls.type)
 
+    # @classmethod
+    # def typelist(cls):
+    #     return Op.
 
-class AssignNode(ParseNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    @property
-    def complete(self) -> bool:
-        return len(self.children) == 2
-
-    def canadd(self, candidate: ParseNode) -> bool:
-        if len(self.children) == 0:
-            if isinstance(candidate, RefNode | VarToken):
-                return True
-        if len(self.children) == 1:
-            if isinstance(candidate, OpNode) or isinstance(candidate, ValNode):
-                return True
-        return False
-
-    def filter(self, node: ParseNode) -> bool:
-        if len(self.children) == 0:
-            if isinstance(node, RefNode):
-                return True
-        if len(self.children) == 1:
-            if isinstance(node, OpNode) or isinstance(node, ValNode):
-                return True
-        raise NotImplementedError
-
-
-class ValNode(ParseNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    @property
-    def complete(self) -> bool:  # Will need to change when I can name functions
-        return True
-
-    def filter(self, node: ParseNode) -> bool:
-        return False  # Should never be called
-
-
-class LitNode(ValNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    def canadd(self, candidate: ParseNode | RealToken) -> bool:
-        return False
-
-
-class RefNode(ValNode):
-    def __init__(self, token: RealToken) -> None:
-        super().__init__(token)
-
-    def canadd(self, candidate: ParseNode | RealToken) -> bool:
-        return False  # Will need to move to when I can name functions
-
-
-"""
-TODO: Figure out how to handle conditionals:
-    - edge class?
-    - own parse node <-- Leaning towards this, statement becomes top level parse node, linked to next ones
-"""
-
-
-@dataclass
-class Statement:
-    previous: None | ParseNode
-    next: None | ParseNode
-
-
-# This is unfortunately temporary
-class MS(Enum):
-    FAIL = auto()
-    PASS = auto()
-    PASSSTOP = auto()
-
-
-@dataclass
-class LangFeat(ABC):
-    symbol: str
-    token: type[RealToken]
-
-    def __hash__(self) -> int:
-        return hash(self.symbol)
-
+    @staticmethod
     @abstractmethod
-    def tokenMatch(
-        self, candidate: str, peek: str | None = None
-    ) -> tuple[MS, type[RealToken]]:
+    def gen_ir() -> type[Instruction]:
         pass
 
 
-class Generic(LangFeat):
-    def __init__(self, symbol: str, token: type[RealToken]) -> None:
-        super().__init__(symbol, token)
-
-    def tokenMatch(
-        self, candidate: str, peek: str | None = None
-    ) -> tuple[MS, type[RealToken]]:
-        if candidate == self.symbol:
-            return MS.PASSSTOP, self.token
-        return MS.FAIL, self.token
+class FNDEF(Meta):
+    symbol = "fn"
 
 
-class BinaryOperator(LangFeat):
-    def __init__(self, symbol: str) -> None:
-        super().__init__(symbol, BinaryOp)
-
-    def tokenMatch(
-        self, candidate: str, peek: str | None = None
-    ) -> tuple[MS, type[RealToken]]:
-        # NOTE:  Won't work for 2 char+ ops (like ++)
-        if candidate == self.symbol:
-            return MS.PASSSTOP, self.token
-        return MS.FAIL, self.token
+class LPAREN(Meta):
+    symbol = "("
 
 
-@dataclass
-class LangType:
-    decl: str
-    name: str
-    litMatch: Callable[[str, str | None], MS]
-
-    def __hash__(self) -> int:
-        return hash(self.decl)
-
-    def tokenMatch(
-        self, candidate: str, peek: str | None = None
-    ) -> tuple[MS, type[RealToken]]:
-        if len(candidate) < len(self.decl):
-            if candidate == self.decl[: len(candidate)]:
-                return MS.PASS, TypeToken
-        if candidate == self.decl:
-            # The following for Real Language checking, purposefully dead code for now
-            return MS.PASSSTOP, TypeToken
-            if peek is not None:  # pyright: ignore[reportUnreachable, reportUnreachable]
-                if peek == " ":
-                    return MS.PASSSTOP, TypeToken
-                else:
-                    return MS.FAIL, TypeToken
-            else:
-                return MS.PASS, TypeToken
-
-        imm = self.litMatch(candidate, peek)
-        return imm, LitToken
+class RPAREN(Meta):
+    symbol = ")"
 
 
-KEYWORDS: set[LangFeat] = {
-    BinaryOperator("+"),
-    BinaryOperator("-"),
-    BinaryOperator("/"),
-    BinaryOperator("*"),
-    BinaryOperator("^"),
-    Generic("=", AssignToken),
-    Generic("(", Lparen),
-    Generic(")", Rparen),
-    Generic("p", PrintToken),
-}
-
-TYPES: set[LangType] = {LangType("i", "integer", intLit)}
+class COMMA(Meta):
+    symbol = ","
 
 
-def VARS(x: str, p: str):
-    return x.isalpha()  # and not p.isalpha()
+class ASSIGN(Meta):
+    symbol = "="
+
+
+class LBRACKET(Meta):
+    symbol = "{"
+
+
+class RBRACKET(Meta):
+    symbol = "}"
+
+
+class IF(Meta):
+    symbol = "if"
+
+
+class WHILE(Meta):
+    symbol = "while"
+
+
+# TODO: Need rank??
+class ADD(Op):
+    symbol = "+"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Integer, Integer), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intadd
+
+
+class SUB(Op):
+    symbol = "-"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Integer, Integer), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intsub
+
+
+class MUL(Op):
+    symbol = "*"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Integer, Integer), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intmul
+
+
+class DIV(Op):
+    symbol = "/"
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intdiv
+
+
+class EXP(Op):
+    symbol = "^"
+    comp_type = ComponentType.BINARY
+    associative = "R"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intexp
+
+
+class ADDF(Op):
+    symbol = "+"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Float, Float), Float)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intadd
+
+
+class SUBF(Op):
+    symbol = "-"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Float, Float), Float)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intsub
+
+
+class MULF(Op):
+    symbol = "*"
+    comp_type = ComponentType.BINARY
+    num_inputs = 2
+    associative = "L"
+    type = TypeDef((Float, Float), Float)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intmul
+
+
+class DIVF(Op):
+    symbol = "/"
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Float, Float), Float)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intdiv
+
+
+class EXPF(Op):
+    symbol = "^"
+    comp_type = ComponentType.BINARY
+    associative = "R"
+    num_inputs = 2
+    type = TypeDef((Float, Float), Float)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intexp
+
+
+class NOT(Op):
+    symbol = "!"
+    comp_type = ComponentType.UNARY
+    associative = "R"
+    num_inputs = 1
+    type = TypeDef(tuple([Boolean]), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_not
+
+
+class EQI(Op):
+    symbol = "=="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_eqi
+
+
+class NEQI(Op):
+    symbol = "!="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_neqi
+
+
+class GTI(Op):
+    symbol = ">"
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_gti
+
+
+class GEI(Op):
+    symbol = ">="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_gei
+
+
+class LTI(Op):
+    symbol = "<"
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_lti
+
+
+class LEI(Op):
+    symbol = "<="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Integer, Integer), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_lei
+
+
+class EQB(Op):
+    symbol = "=="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Boolean, Boolean), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_eqb
+
+
+class NEQB(Op):
+    symbol = "!="
+    comp_type = ComponentType.BINARY
+    associative = "L"
+    num_inputs = 2
+    type = TypeDef((Boolean, Boolean), Boolean)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return cmp_neqb
+
+
+class PRINT(Op):
+    symbol = "p"
+    comp_type = ComponentType.UNARY
+    associative = "R"
+    num_inputs = 1
+    type = TypeDef(tuple([Integer]), NoneT)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intprint
+
+
+class PRINTF(Op):
+    symbol = "p"
+    comp_type = ComponentType.UNARY
+    associative = "R"
+    num_inputs = 1
+    type = TypeDef(tuple([Float]), NoneT)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return intprint
+
+
+class SCANI(Op):
+    symbol = "scani"
+    comp_type = ComponentType.UNARY
+    associative = "R"
+    num_inputs = 0
+    type = TypeDef(tuple(), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return getint
+
+
+class SCANF(Op):
+    symbol = "scanf"
+    comp_type = ComponentType.UNARY
+    associative = "R"
+    num_inputs = 0
+    type = TypeDef(tuple([Float]), Integer)
+
+    @staticmethod
+    def gen_ir() -> type[Instruction]:
+        return getfloat
+
+
+@dataclass(frozen=True)
+class OR:
+    pos: tuple[Sequence, ...]
+
+
+class Sequence:
+    req_attrs = tuple()
+    req_methods = tuple()
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        for method in cls.req_methods:
+            if method not in cls.__dict__:
+                raise TypeError(
+                    f"{cls.__name__} must implement @staticmethod {method}()"
+                )
+        for attr in cls.req_attrs:
+            if attr not in cls.__dict__:
+                raise TypeError(f"{cls.__name__} must define {attr}")
+
+
+LTypes = Op | Meta | BaseType
