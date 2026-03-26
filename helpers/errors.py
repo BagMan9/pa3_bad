@@ -41,8 +41,9 @@ class TokenizerError(CompilerException):
 
 
 class ParseError(CompilerException):
-    def __init__(self, errs: list[CompilerErrInfo], exit_code: int = 1) -> None:
-        super().__init__("Parsing Error", errs, exit_code)
+    def __init__(self, err: CompilerErrInfo, exit_code: int = 1) -> None:
+        self._err = err
+        super().__init__("Parsing Error", [err], exit_code)
 
 
 class CompilerContext:

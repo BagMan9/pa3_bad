@@ -19,6 +19,15 @@ class LexLoc:
     def show(self, headline: str | None = None, **kwargs):
         return self.src._showLocation((self.line, self.span), headline, **kwargs)
 
+    def __add__(self, value: LexLoc) -> LexLoc:
+        if self.line != value.line:
+            raise TypeError("Lines do not match silly!")
+        return LexLoc(
+            self.line,
+            (min(self.span[0], value.span[0]), max(self.span[1], value.span[1])),
+            self.src,
+        )
+
     @classmethod
     def fromstartlen(cls, line: int, start: int, length: int, src: RichFile):
         return cls(line, (start, start + length), src)
@@ -60,7 +69,7 @@ class RichFile:
         length = span[1] - span[0]
 
         def create_highlight(hl: str):
-            char_lim = 10
+            char_lim = 20
             total_start = span[0] + length + arrow_len
             lines: list[str] = []
             message = hl.split(" ")
